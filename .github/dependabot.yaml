@@ -20,6 +20,21 @@ updates:
       docker:
         patterns:
           - "github.com/docker/*"
+          - "github.com/moby/moby/*"
+      opentelemetry:
+        patterns:
+          - "go.opentelemetry.io/*"
+      aws-sdk:
+        patterns:
+          - "github.com/aws/aws-sdk-go-v2"
+          - "github.com/aws/aws-sdk-go-v2/*"
+      go-openapi-swag:
+        patterns:
+          - "github.com/go-openapi/swag"
+          - "github.com/go-openapi/swag/*"
+      kustomize:
+        patterns:
+          - "sigs.k8s.io/kustomize/*"
   - package-ecosystem: github-actions
     directory: /
     groups:
