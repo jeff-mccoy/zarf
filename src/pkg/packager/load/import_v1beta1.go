@@ -64,7 +64,7 @@ type remoteReferenceCache map[string]ocispec.Descriptor
 
 // resolveImportsV1Beta1 resolves component config imports into a v1beta1 package definition.
 // Each package component may import one or more ZarfComponentConfig files; filtering compatible components also happens here.
-func resolveImportsV1Beta1(ctx context.Context, pkg v1beta1.Package, pkgPath layout.PackagePath, arch, flavor string, skipVersionCheck bool, remoteOptions types.RemoteOptions, cachePath string) (v1beta1ImportResolution, error) {
+func resolveImportsV1Beta1(ctx context.Context, pkg v1beta1.Package, pkgPath layout.PackagePath, arch, flavor string, skipVersionCheck bool, remoteOptions zoci.RemoteClientOptions) (v1beta1ImportResolution, error) {
 	l := logger.From(ctx)
 	start := time.Now()
 	l.Debug("start resolveImportsV1Beta1", "pkg", pkg.Metadata.Name, "arch", arch, "flavor", flavor)
@@ -79,7 +79,7 @@ func resolveImportsV1Beta1(ctx context.Context, pkg v1beta1.Package, pkgPath lay
 		if !compatibleComponentV1Beta1(component.Selector, arch, flavor) {
 			continue
 		}
-		mergedSpec, compVals, compResources, err := resolveComponentConfigSpecImports(ctx, component.ComponentSpec, baseDir, arch, flavor, []string{filepath.Clean(pkgPath.ManifestFile)}, skipVersionCheck, remoteOptions, cachePath, refCache)
+		mergedSpec, compVals, compResources, err := resolveComponentConfigSpecImports(ctx, component.ComponentSpec, baseDir, arch, flavor, []string{filepath.Clean(pkgPath.ManifestFile)}, skipVersionCheck, remoteOptions, refCache)
 		if err != nil {
 			return v1beta1ImportResolution{}, fmt.Errorf("component %q: %w", component.Name, err)
 		}
@@ -108,7 +108,8 @@ func resolveImportsV1Beta1(ctx context.Context, pkg v1beta1.Package, pkgPath lay
 // validates the resolved component.
 func ResolveComponentConfigImports(ctx context.Context, component v1beta1.ComponentConfig, componentPath string, remoteOptions types.RemoteOptions, cachePath string) (ComponentConfigImportResolution, error) {
 	componentPath = filepath.Clean(componentPath)
-	resolvedSpec, importedVals, remoteResources, err := resolveComponentConfigSpecImports(ctx, component.Component, filepath.Dir(componentPath), component.Variant.Architecture, component.Variant.Flavor, []string{componentPath}, false, remoteOptions, cachePath, remoteReferenceCache{})
+	clientOptions := zoci.RemoteClientOptions{RemoteOptions: remoteOptions, CachePath: cachePath}
+	resolvedSpec, importedVals, remoteResources, err := resolveComponentConfigSpecImports(ctx, component.Component, filepath.Dir(componentPath), component.Variant.Architecture, component.Variant.Flavor, []string{componentPath}, false, clientOptions, remoteReferenceCache{})
 	if err != nil {
 		return ComponentConfigImportResolution{}, err
 	}
@@ -135,7 +136,7 @@ func (r ComponentConfigImportResolution) MaterializeResources(ctx context.Contex
 
 // resolveComponentConfigSpecImports merges component-config imports. Its target always
 // comes from the root component config metadata, never a package-create override.
-func resolveComponentConfigSpecImports(ctx context.Context, spec v1beta1.ComponentSpec, specDir, arch, flavor string, importStack []string, skipVersionCheck bool, remoteOptions types.RemoteOptions, cachePath string, refCache remoteReferenceCache) (v1beta1.ComponentSpec, importedValues, []remoteResource, error) {
+func resolveComponentConfigSpecImports(ctx context.Context, spec v1beta1.ComponentSpec, specDir, arch, flavor string, importStack []string, skipVersionCheck bool, remoteOptions zoci.RemoteClientOptions, refCache remoteReferenceCache) (v1beta1.ComponentSpec, importedValues, []remoteResource, error) {
 	if errs := internalv1beta1.ValidateImageIDs(spec); len(errs) > 0 {
 		return v1beta1.ComponentSpec{}, importedValues{}, nil, fmt.Errorf("component definition %q: %w", importStack[len(importStack)-1], errs)
 	}
@@ -147,7 +148,7 @@ func resolveComponentConfigSpecImports(ctx context.Context, spec v1beta1.Compone
 		return spec, importedValues{}, nil, nil
 	}
 
-	directImport, err := selectImportVariant(ctx, spec.Import, specDir, arch, flavor, importStack, remoteOptions, cachePath, refCache)
+	directImport, err := selectImportVariant(ctx, spec.Import, specDir, arch, flavor, importStack, remoteOptions, refCache)
 	if err != nil {
 		return v1beta1.ComponentSpec{}, importedValues{}, nil, err
 	}
@@ -156,7 +157,7 @@ func resolveComponentConfigSpecImports(ctx context.Context, spec v1beta1.Compone
 			return v1beta1.ComponentSpec{}, importedValues{}, nil, fmt.Errorf("remote component %q has unmet version requirements: %w", directImport.path, err)
 		}
 	}
-	resolvedImportSpec, inheritedValues, inheritedResources, err := resolveComponentConfigSpecImports(ctx, directImport.config.Component, directImport.dir, arch, flavor, append(importStack, directImport.path), skipVersionCheck, remoteOptions, cachePath, refCache)
+	resolvedImportSpec, inheritedValues, inheritedResources, err := resolveComponentConfigSpecImports(ctx, directImport.config.Component, directImport.dir, arch, flavor, append(importStack, directImport.path), skipVersionCheck, remoteOptions, refCache)
 	if err != nil {
 		return v1beta1.ComponentSpec{}, importedValues{}, nil, err
 	}
@@ -206,7 +207,7 @@ type loadedComponentConfig struct {
 
 // selectImportVariant loads every local import entry and selects the single one compatible with the
 // active target. Entries are treated as variants: exactly one must be compatible with the target.
-func selectImportVariant(ctx context.Context, imp v1beta1.ComponentImport, specDir, arch, flavor string, importStack []string, remoteOptions types.RemoteOptions, cachePath string, refCache remoteReferenceCache) (loadedComponentConfig, error) {
+func selectImportVariant(ctx context.Context, imp v1beta1.ComponentImport, specDir, arch, flavor string, importStack []string, remoteOptions zoci.RemoteClientOptions, refCache remoteReferenceCache) (loadedComponentConfig, error) {
 	var loaded []loadedComponentConfig
 	for _, entry := range imp.Local {
 		path := filepath.Clean(filepath.Join(specDir, entry.Path))
@@ -220,7 +221,7 @@ func selectImportVariant(ctx context.Context, imp v1beta1.ComponentImport, specD
 		loaded = append(loaded, loadedComponentConfig{config: config, dir: filepath.Dir(path), relativeToParent: filepath.Dir(entry.Path), path: path})
 	}
 	for _, entry := range imp.Remote {
-		loadedComponent, err := refCache.load(ctx, entry.URL, arch, remoteOptions, cachePath)
+		loadedComponent, err := refCache.load(ctx, entry.URL, arch, remoteOptions)
 		if err != nil {
 			return loadedComponentConfig{}, err
 		}
@@ -246,11 +247,8 @@ func selectImportVariant(ctx context.Context, imp v1beta1.ComponentImport, specD
 	}
 }
 
-func (c remoteReferenceCache) load(ctx context.Context, importURL, arch string, remoteOptions types.RemoteOptions, cachePath string) (loadedComponentConfig, error) {
-	remote, err := zoci.NewRemote(ctx, importURL, ocispec.Platform{Architecture: arch}, zoci.RemoteClientOptions{
-		CachePath:     cachePath,
-		RemoteOptions: remoteOptions,
-	})
+func (c remoteReferenceCache) load(ctx context.Context, importURL, arch string, remoteOptions zoci.RemoteClientOptions) (loadedComponentConfig, error) {
+	remote, err := zoci.NewRemote(ctx, importURL, ocispec.Platform{Architecture: arch}, remoteOptions)
 	if err != nil {
 		return loadedComponentConfig{}, err
 	}

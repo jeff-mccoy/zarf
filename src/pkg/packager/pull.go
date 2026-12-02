@@ -19,6 +19,7 @@ import (
 	internalv1alpha1 "github.com/zarf-dev/zarf/src/internal/api/v1alpha1"
 	"github.com/zarf-dev/zarf/src/internal/checksum"
 	"github.com/zarf-dev/zarf/src/pkg/logger"
+	"github.com/zarf-dev/zarf/src/pkg/pki"
 	"github.com/zarf-dev/zarf/src/pkg/signing"
 	"github.com/zarf-dev/zarf/src/pkg/utils"
 	"github.com/zarf-dev/zarf/src/types"
@@ -47,6 +48,8 @@ type PullOptions struct {
 	// CachePath is used to cache layers from OCI package pulls
 	CachePath string
 	types.RemoteOptions
+	// RegistryTLS configures TLS for an OCI package source.
+	RegistryTLS *pki.GeneratedPKI
 	// VerificationStrategy for explicit definition
 	layout.VerificationStrategy
 }
@@ -87,6 +90,7 @@ func Pull(ctx context.Context, source, destination string, opts PullOptions) (_ 
 		Output:               destination,
 		OCIConcurrency:       opts.OCIConcurrency,
 		RemoteOptions:        opts.RemoteOptions,
+		RegistryTLS:          opts.RegistryTLS,
 		CachePath:            opts.CachePath,
 	})
 	if err != nil {
@@ -112,10 +116,9 @@ type pullOCIOptions struct {
 	LayerSelection    *zoci.LayerSelection
 	Filter            filters.ComponentFilterStrategy
 	OCIConcurrency    int
-	CachePath         string
 	VerifyBlobOptions *signing.VerifyBlobOptions
 	Connected         bool
-	types.RemoteOptions
+	zoci.RemoteClientOptions
 	layout.VerificationStrategy
 }
 
@@ -125,10 +128,7 @@ func pullOCI(ctx context.Context, opts pullOCIOptions) (*layout.PackageLayout, e
 	}
 
 	platform := oci.PlatformForArch(opts.Architecture)
-	remote, err := zoci.NewRemote(ctx, opts.Source, platform, zoci.RemoteClientOptions{
-		CachePath:     opts.CachePath,
-		RemoteOptions: opts.RemoteOptions,
-	})
+	remote, err := zoci.NewRemote(ctx, opts.Source, platform, opts.RemoteClientOptions)
 	if err != nil {
 		return nil, err
 	}

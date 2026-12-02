@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"strconv"
 	"sync"
 	"time"
 
@@ -59,8 +60,8 @@ type ProbeOptions struct {
 	// Transport, when set, is used for the probe instead of the package's default
 	// transport. Provide this when reaching the host requires something a generic
 	// transport can't do, like presenting a client certificate to an mTLS-secured
-	// registry. If it retries internally, probing is slower and less precise than
-	// the package's no-retry default; see probeTimeout.
+	// registry. Probes with a custom transport run independently of the shared
+	// cache.
 	Transport http.RoundTripper
 }
 
@@ -81,17 +82,22 @@ type cacheEntry struct {
 	at  time.Time
 }
 
+type probeKey struct {
+	host                  string
+	insecureSkipTLSVerify bool
+}
+
 // Negotiator decides, per host, whether Zarf should speak plain HTTP or HTTPS to a
 // registry reference that was discovered by reading package data rather than named
-// explicitly on the command line. Decisions are cached per host, and concurrent
-// callers negotiating the same host share a single in-flight probe.
+// explicitly on the command line. The default transport shares decisions and
+// in-flight probes by host and TLS verification policy.
 //
 // A Negotiator is safe for concurrent use.
 type Negotiator struct {
 	group singleflight.Group
 
 	mu    sync.RWMutex
-	cache map[string]cacheEntry
+	cache map[probeKey]cacheEntry
 	ttl   time.Duration
 	now   func() time.Time
 }
@@ -99,32 +105,37 @@ type Negotiator struct {
 // New creates a Negotiator.
 func New(o Options) *Negotiator {
 	return &Negotiator{
-		cache: make(map[string]cacheEntry),
+		cache: make(map[probeKey]cacheEntry),
 		ttl:   o.TTL,
 		now:   time.Now,
 	}
 }
 
 // UsePlainHTTP returns true if host should be reached over plain HTTP rather than
-// HTTPS, deciding by probing the host directly (see decide). A cached decision is
-// reused until it expires; see Options.TTL. Failures are cached too, but only for
+// HTTPS, deciding by probing the host directly (see decide). Default transport
+// decisions are reused until Options.TTL expires. Failures expire after
 // negativeCacheTTL.
 func (n *Negotiator) UsePlainHTTP(ctx context.Context, host string, opts ProbeOptions) (bool, error) {
-	if v, ok, cachedErr := n.lookup(host); ok {
+	if opts.Transport != nil {
+		// A custom transport can supply different roots, credentials, or routes.
+		return decide(context.WithoutCancel(ctx), host, opts)
+	}
+	key := probeKey{host: host, insecureSkipTLSVerify: opts.InsecureSkipTLSVerify}
+	if v, ok, cachedErr := n.lookup(key); ok {
 		return v, cachedErr
 	}
 
-	v, err, _ := n.group.Do(host, func() (any, error) {
+	v, err, _ := n.group.Do(strconv.FormatBool(key.insecureSkipTLSVerify)+":"+key.host, func() (any, error) {
 		// Re-check under the singleflight in case a concurrent call just populated it.
-		if v, ok, cachedErr := n.lookup(host); ok {
+		if v, ok, cachedErr := n.lookup(key); ok {
 			return v, cachedErr
 		}
 		// Decoupled from ctx: this probe is shared across every concurrent caller
-		// negotiating host, so one caller's cancellation must not fail it for the
+		// using this probe key, so one caller's cancellation must not fail it for the
 		// others. probeTimeout still bounds it.
 		plainHTTP, decideErr := decide(context.WithoutCancel(ctx), host, opts)
 		n.mu.Lock()
-		n.cache[host] = cacheEntry{plainHTTP: plainHTTP, err: decideErr, at: n.now()}
+		n.cache[key] = cacheEntry{plainHTTP: plainHTTP, err: decideErr, at: n.now()}
 		n.mu.Unlock()
 		return plainHTTP, decideErr
 	})
@@ -138,10 +149,10 @@ func (n *Negotiator) UsePlainHTTP(ctx context.Context, host string, opts ProbeOp
 	return plainHTTP, nil
 }
 
-func (n *Negotiator) lookup(host string) (plainHTTP bool, ok bool, cachedErr error) {
+func (n *Negotiator) lookup(key probeKey) (plainHTTP bool, ok bool, cachedErr error) {
 	n.mu.RLock()
 	defer n.mu.RUnlock()
-	entry, found := n.cache[host]
+	entry, found := n.cache[key]
 	if !found {
 		return false, false, nil
 	}
@@ -165,7 +176,8 @@ func (n *Negotiator) lookup(host string) (plainHTTP bool, ok bool, cachedErr err
 func (n *Negotiator) Invalidate(host string) {
 	n.mu.Lock()
 	defer n.mu.Unlock()
-	delete(n.cache, host)
+	delete(n.cache, probeKey{host: host})
+	delete(n.cache, probeKey{host: host, insecureSkipTLSVerify: true})
 }
 
 // decide performs the actual negotiation: try HTTPS first, and only fall back to

@@ -41,6 +41,9 @@ $ zarf package pull oci://ghcr.io/zarf-dev/packages/dos-games:1.3.0 -a skeleton
       --oci-concurrency int                     Number of concurrent layer operations when pulling or pushing images or packages to/from OCI registries. (default 6)
   -o, --output-directory string                 Specify the output directory for the pulled Zarf package
       --shasum string                           Shasum of the package to pull. Required if pulling a https package. A shasum can be retrieved using 'zarf dev sha256sum <url>'
+      --source-tls-ca string                    Path to a PEM-encoded CA bundle for the source Zarf package registry
+      --source-tls-cert string                  Path to a PEM-encoded client certificate chain for the source Zarf package registry
+      --source-tls-key string                   Path to a PEM-encoded client private key for the source Zarf package registry
       --trusted-root string                     Path to a Sigstore TrustedRoot JSON. Falls back to the binary-embedded copy when omitted.
       --use-signed-timestamps                   Verify RFC3161 signed timestamps in the bundle. Auto-enabled when the bundle contains TSA timestamp data. Use when signing was done with --tsa-server-url and Rekor was not used.
       --verify verifyMode[=always]              Signature verification mode (always|if-possible|never). (default if-possible)

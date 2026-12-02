@@ -76,6 +76,9 @@ $ zarf package mirror-resources zarf-package-my-app-amd64-1.0.0.tar.zst --repos 
       --repos                                   mirror only the git repositories
       --retries int                             Maximum attempts for retryable Zarf operations, including image, Git, and transient Helm failures (default 3)
       --shasum string                           Shasum of the package to pull. Required if pulling a https package. A shasum can be retrieved using 'zarf dev sha256sum <url>'
+      --source-tls-ca string                    Path to a PEM-encoded CA bundle for the source Zarf package registry
+      --source-tls-cert string                  Path to a PEM-encoded client certificate chain for the source Zarf package registry
+      --source-tls-key string                   Path to a PEM-encoded client private key for the source Zarf package registry
       --trusted-root string                     Path to a Sigstore TrustedRoot JSON. Falls back to the binary-embedded copy when omitted.
       --use-signed-timestamps                   Verify RFC3161 signed timestamps in the bundle. Auto-enabled when the bundle contains TSA timestamp data. Use when signing was done with --tsa-server-url and Rekor was not used.
       --verify verifyMode[=always]              Signature verification mode (always|if-possible|never). (default if-possible)

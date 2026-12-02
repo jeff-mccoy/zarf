@@ -6,12 +6,14 @@ package test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"testing"
 
 	_ "github.com/distribution/distribution/v3/registry/storage/driver/inmemory" // used for docker test registry
 	"github.com/stretchr/testify/require"
 	"github.com/stretchr/testify/suite"
+	"github.com/zarf-dev/zarf/src/pkg/pki"
 	"github.com/zarf-dev/zarf/src/test/testutil"
 	"oras.land/oras-go/v2/registry"
 )
@@ -88,6 +90,55 @@ func (suite *PublishDeploySuiteTestSuite) Test_0_Publish() {
 	suite.NoError(err, stdOut, stdErr)
 	stdOut, stdErr, err = e2e.Zarf(suite.T(), "package", "inspect", "definition", "oci://"+ref+"/implicit-source/helm-charts:0.0.1", "--plain-http")
 	suite.NoError(err, stdOut, stdErr)
+}
+
+func TestPublishPackageMTLS(t *testing.T) {
+	ctx := testutil.TestContext(t)
+	source, sourceTLS := testutil.SetupInMemoryRegistryMTLS(ctx, t)
+	destination, destinationTLS := testutil.SetupInMemoryRegistryMTLS(ctx, t)
+	sourceCA, sourceCert, sourceKey := writeRegistryTLSFiles(t, sourceTLS)
+	destinationCA, destinationCert, destinationKey := writeRegistryTLSFiles(t, destinationTLS)
+	cache := t.TempDir()
+
+	sourceNamespace := "oci://" + source + "/packages"
+	destinationNamespace := "oci://" + destination + "/packages"
+	const packageRef = "/simple-package:0.0.1"
+	stdout, stderr, err := e2e.Zarf(t, "package", "create", "src/test/packages/11-simple-package",
+		"--output", sourceNamespace, "--cache", cache, "--skip-sbom", "--confirm",
+		"--destination-tls-ca", sourceCA,
+		"--destination-tls-cert", sourceCert,
+		"--destination-tls-key", sourceKey)
+	require.NoError(t, err, stdout, stderr)
+
+	stdout, stderr, err = e2e.Zarf(t, "package", "publish", sourceNamespace+packageRef, destinationNamespace,
+		"--cache", cache, "--plain-http",
+		"--source-tls-ca", sourceCA,
+		"--source-tls-cert", sourceCert,
+		"--source-tls-key", sourceKey,
+		"--destination-tls-ca", destinationCA,
+		"--destination-tls-cert", destinationCert,
+		"--destination-tls-key", destinationKey)
+	require.NoError(t, err, stdout, stderr)
+
+	stdout, stderr, err = e2e.Zarf(t, "package", "inspect", "definition", destinationNamespace+packageRef,
+		"--cache", cache,
+		"--source-tls-ca", destinationCA,
+		"--source-tls-cert", destinationCert,
+		"--source-tls-key", destinationKey)
+	require.NoError(t, err, stdout, stderr)
+	require.Contains(t, stdout, "name: simple-package")
+}
+
+func writeRegistryTLSFiles(t *testing.T, material pki.GeneratedPKI) (caFile, certFile, keyFile string) {
+	t.Helper()
+	dir := t.TempDir()
+	caFile = filepath.Join(dir, "ca.pem")
+	certFile = filepath.Join(dir, "client.pem")
+	keyFile = filepath.Join(dir, "client-key.pem")
+	require.NoError(t, os.WriteFile(caFile, material.CA, 0o600))
+	require.NoError(t, os.WriteFile(certFile, material.Cert, 0o600))
+	require.NoError(t, os.WriteFile(keyFile, material.Key, 0o600))
+	return caFile, certFile, keyFile
 }
 
 func (suite *PublishDeploySuiteTestSuite) Test_1_Deploy() {

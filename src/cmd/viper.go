@@ -77,6 +77,15 @@ const (
 
 	VPkgOCIConcurrency = "package.oci_concurrency"
 
+	// Package registry TLS config keys
+
+	VPkgSourceTLSCA        = "package.source_tls_ca"
+	VPkgSourceTLSCert      = "package.source_tls_cert"
+	VPkgSourceTLSKey       = "package.source_tls_key"
+	VPkgDestinationTLSCA   = "package.destination_tls_ca"
+	VPkgDestinationTLSCert = "package.destination_tls_cert"
+	VPkgDestinationTLSKey  = "package.destination_tls_key"
+
 	// Package verification config keys (top-level; shared across verify, deploy, pull, and other load commands)
 
 	VPkgVerify                      = "package.verify"

@@ -63,6 +63,7 @@ type initOptions struct {
 	agentTLSKeyPath            string
 	agentMutationPolicy        string
 	packageVerifyFlags
+	sourceRegistryTLS registryTLSFiles
 }
 
 func newInitCommand(architecture *architectureOptions) *cobra.Command {
@@ -145,6 +146,7 @@ func newInitCommand(architecture *architectureOptions) *cobra.Command {
 
 	cmd.Flags().SortFlags = true
 
+	addSourceRegistryTLSFlags(cmd, v, &o.sourceRegistryTLS)
 	return cmd
 }
 
@@ -226,6 +228,11 @@ func (o *initOptions) run(cmd *cobra.Command, args []string) error {
 		)
 	}
 
+	registryTLS, err := o.sourceRegistryTLS.readForPackageSource(packageSource)
+	if err != nil {
+		return err
+	}
+
 	loadOpt := packager.LoadOptions{
 		VerifyBlobOptions:    o.buildVerifyBlobOptions(cmd, v),
 		VerificationStrategy: o.verify.toStrategy(),
@@ -233,6 +240,7 @@ func (o *initOptions) run(cmd *cobra.Command, args []string) error {
 		Architecture:         o.selectedArchitecture(),
 		CachePath:            cachePath,
 		RemoteOptions:        defaultRemoteOptions(),
+		RegistryTLS:          registryTLS,
 	}
 	pkgLayout, err := packager.LoadPackage(ctx, packageSource, loadOpt)
 	if err != nil {

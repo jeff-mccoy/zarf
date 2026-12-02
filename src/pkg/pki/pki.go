@@ -35,7 +35,7 @@ const validFor = time.Hour * 24 * 375
 // provides a simple way to mock time.Now() in tests
 var now = time.Now
 
-// GeneratedPKI is a struct for storing generated PKI data.
+// GeneratedPKI holds PEM-encoded CA certificates, a certificate chain, and a private key.
 type GeneratedPKI struct {
 	CA   []byte `json:"ca"`
 	Cert []byte `json:"cert"`

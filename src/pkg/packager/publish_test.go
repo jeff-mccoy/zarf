@@ -19,6 +19,7 @@ import (
 	"github.com/zarf-dev/zarf/src/api/convert"
 	"github.com/zarf-dev/zarf/src/api/v1alpha1"
 	"github.com/zarf-dev/zarf/src/pkg/oci"
+	"github.com/zarf-dev/zarf/src/pkg/ocischeme"
 	"github.com/zarf-dev/zarf/src/pkg/packager/filters"
 	"github.com/zarf-dev/zarf/src/pkg/packager/layout"
 	"github.com/zarf-dev/zarf/src/pkg/signing"
@@ -48,9 +49,11 @@ func pullFromRemote(ctx context.Context, t *testing.T, packageRef string, archit
 		Source:            packageRef,
 		Architecture:      architecture,
 		Filter:            filters.Empty(),
-		RemoteOptions:     remoteOptions,
 		VerifyBlobOptions: &verifyOpts,
-		CachePath:         cachePath,
+		RemoteClientOptions: zoci.RemoteClientOptions{
+			CachePath:     cachePath,
+			RemoteOptions: remoteOptions,
+		},
 	}
 	pkgLayout, err := pullOCI(ctx, pullOCIOpts)
 	require.NoError(t, err)
@@ -498,6 +501,37 @@ func TestPublishFromOCITransportNegotiation(t *testing.T) {
 	require.Equal(t, layoutExpected.Definition(), layoutActual.Definition(), "copied package must retain metadata and layers")
 }
 
+func TestPublishFromOCIWithPlainHTTPSourceAndMTLSDestination(t *testing.T) {
+	ctx := ocischeme.WithNegotiator(testutil.TestContext(t), ocischeme.New(ocischeme.Options{}))
+	source := createRegistry(ctx, t)
+	destination, destinationTLS := testutil.SetupInMemoryRegistryMTLS(ctx, t)
+	pkg, err := layout.LoadFromTar(ctx, filepath.Join("testdata", "load-package", "compressed", "zarf-package-test-amd64-0.0.1.tar.zst"), layout.PackageLayoutOptions{})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, pkg.Cleanup()) })
+
+	remoteOptions := types.RemoteOptions{PlainHTTP: true}
+	sourceRef, err := PublishPackage(ctx, pkg, source, PublishPackageOptions{RemoteOptions: remoteOptions})
+	require.NoError(t, err)
+	destinationRef := sourceRef
+	destinationRef.Registry = destination
+	opts := PublishFromOCIOptions{
+		Architecture:  pkg.Definition().Build.Architecture,
+		RemoteOptions: remoteOptions,
+	}
+	require.ErrorContains(t, PublishFromOCI(ctx, sourceRef, destinationRef, opts), "could not instantiate destination remote")
+
+	opts.DestinationRegistryTLS = &destinationTLS
+	require.NoError(t, PublishFromOCI(ctx, sourceRef, destinationRef, opts))
+	copied, err := LoadPackage(ctx, "oci://"+destinationRef.String(), LoadOptions{
+		Architecture: opts.Architecture,
+		RegistryTLS:  &destinationTLS,
+		CachePath:    t.TempDir(),
+	})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, copied.Cleanup()) })
+	require.Equal(t, pkg.Definition(), copied.Definition())
+}
+
 func TestSignOCITransportNegotiation(t *testing.T) {
 	const (
 		username = "source-user"
@@ -595,12 +629,14 @@ func TestPullOCIConnectedExcludesImages(t *testing.T) {
 
 	// Pull with Connected=true — image layers should be excluded
 	pkgLayout, err := pullOCI(ctx, pullOCIOptions{
-		Source:        packageRef.String(),
-		Architecture:  "amd64",
-		Filter:        filters.Empty(),
-		CachePath:     t.TempDir(),
-		Connected:     true,
-		RemoteOptions: defaultTestRemoteOptions(),
+		Source:       packageRef.String(),
+		Architecture: "amd64",
+		Filter:       filters.Empty(),
+		Connected:    true,
+		RemoteClientOptions: zoci.RemoteClientOptions{
+			CachePath:     t.TempDir(),
+			RemoteOptions: defaultTestRemoteOptions(),
+		},
 	})
 	require.NoError(t, err)
 	defer func() {
@@ -612,12 +648,14 @@ func TestPullOCIConnectedExcludesImages(t *testing.T) {
 
 	// Pull without Connected — image layers should be present
 	pkgLayoutFull, err := pullOCI(ctx, pullOCIOptions{
-		Source:        packageRef.String(),
-		Architecture:  "amd64",
-		Filter:        filters.Empty(),
-		CachePath:     t.TempDir(),
-		Connected:     false,
-		RemoteOptions: defaultTestRemoteOptions(),
+		Source:       packageRef.String(),
+		Architecture: "amd64",
+		Filter:       filters.Empty(),
+		Connected:    false,
+		RemoteClientOptions: zoci.RemoteClientOptions{
+			CachePath:     t.TempDir(),
+			RemoteOptions: defaultTestRemoteOptions(),
+		},
 	})
 	require.NoError(t, err)
 	defer func() {

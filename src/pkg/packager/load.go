@@ -21,6 +21,7 @@ import (
 	"github.com/zarf-dev/zarf/src/pkg/helpers"
 	"github.com/zarf-dev/zarf/src/pkg/packager/filters"
 	"github.com/zarf-dev/zarf/src/pkg/packager/layout"
+	"github.com/zarf-dev/zarf/src/pkg/pki"
 	"github.com/zarf-dev/zarf/src/pkg/signing"
 	"github.com/zarf-dev/zarf/src/pkg/state"
 	"github.com/zarf-dev/zarf/src/pkg/utils"
@@ -48,6 +49,8 @@ type LoadOptions struct {
 	Connected bool
 	// Only applicable to OCI + HTTP
 	types.RemoteOptions
+	// RegistryTLS configures TLS for an OCI package source.
+	RegistryTLS *pki.GeneratedPKI
 	// VerificationStrategy for explicit definition
 	layout.VerificationStrategy
 }
@@ -94,9 +97,12 @@ func LoadPackage(ctx context.Context, source string, opts LoadOptions) (_ *layou
 			Filter:               opts.Filter,
 			LayerSelection:       opts.LayerSelection,
 			OCIConcurrency:       opts.OCIConcurrency,
-			RemoteOptions:        opts.RemoteOptions,
 			Connected:            opts.Connected,
-			CachePath:            opts.CachePath,
+			RemoteClientOptions: zoci.RemoteClientOptions{
+				CachePath:     opts.CachePath,
+				RemoteOptions: opts.RemoteOptions,
+				RegistryTLS:   opts.RegistryTLS,
+			},
 		}
 		pkgLayout, err := pullOCI(ctx, ociOpts)
 		if err != nil {

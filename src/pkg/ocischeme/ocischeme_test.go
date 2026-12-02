@@ -143,9 +143,9 @@ func TestUsePlainHTTP_InsecureSkipTLSVerify(t *testing.T) {
 	}))
 	defer srv.Close()
 	host := hostOf(t, srv.URL)
+	n := New(Options{})
 
 	t.Run("without skip verify, a self-signed cert fails and does not downgrade", func(t *testing.T) {
-		n := New(Options{})
 		got, err := n.UsePlainHTTP(context.Background(), host, ProbeOptions{InsecureSkipTLSVerify: false})
 		require.Error(t, err)
 		require.False(t, got)
@@ -153,7 +153,6 @@ func TestUsePlainHTTP_InsecureSkipTLSVerify(t *testing.T) {
 	})
 
 	t.Run("with skip verify, the self-signed cert is accepted and resolves to HTTPS", func(t *testing.T) {
-		n := New(Options{})
 		got, err := n.UsePlainHTTP(context.Background(), host, ProbeOptions{InsecureSkipTLSVerify: true})
 		require.NoError(t, err)
 		require.False(t, got)
@@ -310,12 +309,20 @@ func TestUsePlainHTTP_UsesInjectedTransport(t *testing.T) {
 	})
 
 	n := New(Options{})
+	host := hostOf(t, srv.URL)
+	_, err := n.UsePlainHTTP(t.Context(), host, ProbeOptions{})
+	require.Error(t, err)
+	_, err = n.UsePlainHTTP(t.Context(), host, ProbeOptions{Transport: &http.Transport{}})
+	require.Error(t, err)
+
 	// InsecureSkipTLSVerify is ignored when Transport is set; the injected transport
 	// above must be used as-is, self-signed cert and all.
-	got, err := n.UsePlainHTTP(context.Background(), hostOf(t, srv.URL), ProbeOptions{Transport: custom})
+	got, err := n.UsePlainHTTP(t.Context(), host, ProbeOptions{Transport: custom})
 	require.NoError(t, err)
 	require.False(t, got)
 	require.GreaterOrEqual(t, calls.Load(), int32(1), "the injected Transport must be used for the probe")
+	_, err = n.UsePlainHTTP(t.Context(), host, ProbeOptions{Transport: &http.Transport{}})
+	require.Error(t, err)
 }
 
 func TestUsePlainHTTP_AlreadyCanceledContextStillCompletes(t *testing.T) {

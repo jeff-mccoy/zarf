@@ -18,6 +18,7 @@ import (
 	"github.com/zarf-dev/zarf/src/pkg/oci"
 	"github.com/zarf-dev/zarf/src/pkg/packager/filters"
 	"github.com/zarf-dev/zarf/src/pkg/packager/layout"
+	"github.com/zarf-dev/zarf/src/pkg/pki"
 	"github.com/zarf-dev/zarf/src/pkg/state"
 	"github.com/zarf-dev/zarf/src/pkg/utils"
 	"github.com/zarf-dev/zarf/src/pkg/zoci"
@@ -28,6 +29,8 @@ import (
 type PackageDigestOptions struct {
 	Architecture  string
 	RemoteOptions types.RemoteOptions
+	// RegistryTLS configures TLS for an OCI package source.
+	RegistryTLS *pki.GeneratedPKI
 	// Cluster is required when the source is a deployed package name (cluster source).
 	Cluster *cluster.Cluster
 	// NamespaceOverride is the namespace override used when the package was deployed,
@@ -68,6 +71,7 @@ func PackageDigest(ctx context.Context, source string, opts PackageDigestOptions
 		platform := oci.PlatformForArch(helpers.ResolveArch(opts.Architecture))
 		remote, err := zoci.NewRemote(ctx, source, platform, zoci.RemoteClientOptions{
 			RemoteOptions: opts.RemoteOptions,
+			RegistryTLS:   opts.RegistryTLS,
 		})
 		if err != nil {
 			return "", fmt.Errorf("unable to connect to OCI registry: %w", err)

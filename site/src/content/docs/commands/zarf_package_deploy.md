@@ -59,6 +59,9 @@ $ zarf package deploy zarf-package-my-app-amd64-1.0.0.tar.zst.part000 --confirm
       --shasum string                           Shasum of the package to deploy. Required if deploying a remote https package.
       --skip-architecture-check                 Allow application images to deploy to nodes with a different architecture. Requires node emulation support; intended for development and testing, not recommended for production.
       --skip-values-schema-validation           Skip validation of package values against the values schema.
+      --source-tls-ca string                    Path to a PEM-encoded CA bundle for the source Zarf package registry
+      --source-tls-cert string                  Path to a PEM-encoded client certificate chain for the source Zarf package registry
+      --source-tls-key string                   Path to a PEM-encoded client private key for the source Zarf package registry
       --take-ownership                          Adopts any pre-existing K8s resources into the Helm charts managed by Zarf. ONLY use when you have existing deployments you want Zarf to takeover.
       --timeout duration                        Timeout for health checks and Helm operations such as installs and rollbacks (default 15m0s)
       --trusted-root string                     Path to a Sigstore TrustedRoot JSON. Falls back to the binary-embedded copy when omitted.

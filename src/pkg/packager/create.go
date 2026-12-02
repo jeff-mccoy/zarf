@@ -22,6 +22,7 @@ import (
 	"github.com/zarf-dev/zarf/src/pkg/packager/assemble"
 	"github.com/zarf-dev/zarf/src/pkg/packager/layout"
 	"github.com/zarf-dev/zarf/src/pkg/packager/load"
+	"github.com/zarf-dev/zarf/src/pkg/pki"
 	"github.com/zarf-dev/zarf/src/pkg/signing"
 	"github.com/zarf-dev/zarf/src/pkg/state"
 	"github.com/zarf-dev/zarf/src/pkg/utils"
@@ -45,8 +46,12 @@ type CreateOptions struct {
 	OCIConcurrency          int
 	CachePath               string
 	WithBuildMachineInfo    bool
-	// applicable when output is an OCI registry
+	// RemoteOptions configures transport policy for sources and the destination.
 	types.RemoteOptions
+	// SourceRegistryTLS configures TLS for the OCI differential package source.
+	SourceRegistryTLS *pki.GeneratedPKI
+	// DestinationRegistryTLS configures TLS for the output registry.
+	DestinationRegistryTLS *pki.GeneratedPKI
 	// IsInteractive decides if Zarf can interactively prompt users through the CLI
 	IsInteractive bool
 	// SkipVersionCheck skips version requirement validation
@@ -94,6 +99,7 @@ func Create(ctx context.Context, packagePath string, output string, opts CreateO
 		pkgLayout, err := LoadPackage(ctx, opts.DifferentialPackagePath, LoadOptions{
 			Architecture:   pkg.Metadata.Architecture,
 			RemoteOptions:  opts.RemoteOptions,
+			RegistryTLS:    opts.SourceRegistryTLS,
 			LayerSelection: &zoci.LayerSelection{},
 			OCIConcurrency: opts.OCIConcurrency,
 			CachePath:      opts.CachePath,
@@ -138,6 +144,7 @@ func Create(ctx context.Context, packagePath string, output string, opts CreateO
 		}
 		remote, err := zoci.NewRemote(ctx, ref.String(), oci.PlatformForArch(pkg.Build.Architecture), zoci.RemoteClientOptions{
 			RemoteOptions: opts.RemoteOptions,
+			RegistryTLS:   opts.DestinationRegistryTLS,
 		})
 		if err != nil {
 			return "", err
