@@ -101,7 +101,7 @@ func (suite *ExtOutClusterTestSuite) SetupSuite() {
 	suite.NoError(err, "registry failed to start")
 
 	// Create a k3d cluster with the proper networking and aliases
-	// Configure containerd to use our registry:3 instance on port 5001
+	// Configure containerd to use the external registry on port 5001
 	registryConfigPath := filepath.Join(suite.T().TempDir(), "registries.yaml")
 	registryConfig := fmt.Sprintf(`mirrors:
   "%s:%s":

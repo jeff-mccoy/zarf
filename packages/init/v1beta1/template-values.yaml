@@ -3,8 +3,8 @@ agent:
   image: ghcr.io/zarf-dev/zarf/agent:local
   source: daemon
 registry:
-  image: docker.io/library/registry:3.1.1
+  image: docker.io/library/registry:3.1.2
 proxy:
-  image: docker.io/alpine/socat:1.8.0.3
+  image: docker.io/alpine/socat:1.8.1.3
 gitServer:
   image: ghcr.io/go-gitea/gitea:1.27.3-rootless

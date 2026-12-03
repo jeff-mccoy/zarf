@@ -48,7 +48,7 @@ services:
     depends_on:
       - server
   registry:
-    image: registry:3
+    image: registry:3.1.2
     container_name: registry.localhost
     environment:
       - REGISTRY_HTTP_ADDR=0.0.0.0:5001

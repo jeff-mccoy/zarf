@@ -14,7 +14,7 @@ The out-of-cluster suite uses `docker compose` to manage:
 | Service | Image | Purpose |
 |---|---|---|
 | `gitea.localhost` | `gitea/gitea:1.18.1` | External git server |
-| `registry.localhost` | `registry:3` | External OCI registry with htpasswd auth |
+| `registry.localhost` | `registry:3.1.2` | External OCI registry with htpasswd auth |
 | `registry.init` | `httpd:2` | One-shot init container that generates the htpasswd file |
 
 The compose file also owns the `k3d-k3s-external-test` Docker network (`172.31.0.0/16`), which both the registry and the k3d cluster join.
