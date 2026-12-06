@@ -84,7 +84,7 @@ destroy: ## Run `zarf destroy` on the current cluster
 .PHONY: vendor
 vendor: vendor/modules.txt ## Update vendored Go dependencies when module metadata changes
 
-vendor/modules.txt: go.mod go.sum
+vendor/modules.txt: go.mod go.sum $(shell find src/internal/registryhelpers)
 	go mod vendor
 
 .PHONY: build
